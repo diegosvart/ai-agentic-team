@@ -10,6 +10,7 @@ import { createLLMProvider } from './llm/index';
 import { createConnectorRegistry } from './connectors/index';
 import { createEngine } from './engine/index';
 import { buildApp } from './api/index';
+import { createVault } from './vault/index';
 
 /** Carga agentic-office/.env si existe. Las variables ya definidas en el entorno tienen prioridad. */
 function loadDotEnv(): void {
@@ -30,7 +31,18 @@ async function main() {
   const engine = createEngine({ store, bus, llm, connectors, config });
   engine.recover(store.getDefaultTenant().id);
 
-  const app = buildApp({ store, bus, engine, connectors, llm, config });
+  const tenantId = store.getDefaultTenant().id;
+  const vault = createVault({
+    dir: config.vaultDir as string,
+    bus,
+    tenantId,
+    timeZone: config.vaultTz ?? 'America/Santiago',
+    sinNoticiasHoras: config.sinNoticiasHoras ?? null,
+    owner: config.vaultOwner ?? 'dueno',
+  });
+  await vault.start();
+
+  const app = buildApp({ store, bus, engine, connectors, llm, config, vault });
   await app.listen({ port: config.port, host: '0.0.0.0' });
 
   const modo =
@@ -38,6 +50,11 @@ async function main() {
       ? `real (CEO: ${config.models.opus}, agentes: ${config.models.sonnet})`
       : 'simulacion (sin ANTHROPIC_API_KEY o LLM_MODE=mock)';
   console.log(`Agentic Office escuchando en http://localhost:${config.port} | modo LLM: ${modo}`);
+  console.log(
+    vault.enabled()
+      ? `Bandeja .md: vigilando ${vault.dir}`
+      : `Bandeja .md apagada: no existe ${vault.dir} (define VAULT_DIR)`,
+  );
 
   let closing = false;
   const shutdown = async (signal: string) => {
@@ -45,6 +62,7 @@ async function main() {
     closing = true;
     console.log(`${signal} recibido, cerrando...`);
     try {
+      vault.stop();
       await app.close();
     } finally {
       process.exit(0);

@@ -9,6 +9,8 @@ import { ZodError } from 'zod';
 import type { ApiError, HealthResponse, StateResponse } from '@agentic-office/shared';
 import { DEFAULT_CORS_ORIGINS } from '../config';
 import type { Config, ConnectorRegistry, Engine, EventBus, LLMProvider, Store } from '../contracts';
+import type { Vault } from '../vault/index';
+import { isLocalRequest, registerVaultRoutes } from './vault';
 import {
   actionCreateSchema,
   actionPatchSchema,
@@ -27,6 +29,8 @@ export interface ApiDeps {
   connectors: ConnectorRegistry;
   llm: LLMProvider;
   config: Config;
+  /** Bandeja .md (fase M). Opcional para que las pruebas del MVP no cambien. */
+  vault?: Vault;
 }
 
 /** Error de API con estado HTTP explicito (validaciones propias de este modulo). */
@@ -40,7 +44,7 @@ class HttpError extends Error {
   }
 }
 
-const CODE_STATUS: Record<string, number> = { not_found: 404, conflict: 409, forbidden: 403 };
+const CODE_STATUS: Record<string, number> = { not_found: 404, conflict: 409, forbidden: 403, invalid: 400, disabled: 409 };
 const KEEPALIVE_MS = 20_000;
 
 function mapError(err: unknown): { status: number; body: ApiError } {
@@ -251,6 +255,10 @@ export function buildApp(deps: ApiDeps): FastifyInstance {
   app.post<{ Params: { id: string } }>('/api/action-runs/:id/approve', resolver(true));
   app.post<{ Params: { id: string } }>('/api/action-runs/:id/reject', resolver(false));
 
+  // ---------- Bandeja .md (fase M) ----------
+
+  if (deps.vault) registerVaultRoutes(app, deps.vault, { allowRemote: config.vaultAllowRemote === true });
+
   // ---------- SSE ----------
 
   /**
@@ -296,9 +304,13 @@ export function buildApp(deps: ApiDeps): FastifyInstance {
     res.write('retry: 3000\n\n');
 
     let lastSeq = after ?? 0;
-    const send = (e: { seq: number }) => {
+    // Los eventos de la bandeja .md llevan el texto de las acciones: solo van a este equipo,
+    // igual que las rutas /api/vault, salvo VAULT_ALLOW_REMOTE=1.
+    const vaultVisible = config.vaultAllowRemote === true || isLocalRequest(req);
+    const send = (e: { seq: number; type?: string }) => {
       if (e.seq <= lastSeq) return;
       lastSeq = e.seq;
+      if (!vaultVisible && typeof e.type === 'string' && e.type.startsWith('md_action.')) return;
       res.write(`id: ${epoch}.${e.seq}\ndata: ${JSON.stringify(e)}\n\n`);
     };
 

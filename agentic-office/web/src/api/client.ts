@@ -7,9 +7,13 @@ import type {
   ApiError,
   CreateRequestInput,
   HealthResponse,
+  MdActionView,
+  MdDecisionInput,
+  MdHechaInput,
   ResolveApprovalInput,
   StateResponse,
   TaskTree,
+  VaultSnapshot,
 } from '@agentic-office/shared';
 
 export const EVENTS_URL = '/api/events';
@@ -82,6 +86,18 @@ export const api = {
     request<ActionRun>('POST', `/action-runs/${encodeURIComponent(id)}/reject`, {
       note: note || undefined,
     } satisfies ResolveApprovalInput),
+
+  // Bandeja .md (vault)
+  getVault: () => request<VaultSnapshot>('GET', '/vault'),
+  decideMd: (id: string, decision: string, nota?: string) =>
+    request<MdActionView>('POST', `/vault/acciones/${encodeURIComponent(id)}/decision`, {
+      decision,
+      nota: nota || undefined,
+    } satisfies MdDecisionInput),
+  marcarHechaMd: (id: string, nota?: string) =>
+    request<MdActionView>('POST', `/vault/acciones/${encodeURIComponent(id)}/hecha`, {
+      nota: nota || undefined,
+    } satisfies MdHechaInput),
 };
 
 export function errorMessage(e: unknown): string {
