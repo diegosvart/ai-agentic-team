@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { vaultTimeZone } from '../../src/config';
 import { createVault, VaultError, type Vault } from '../../src/vault/index';
 import { parseDoc } from '../../src/vault/frontmatter';
 import { actionMd, fakeBus, NOW, PERFIL, sessionMd, tempVault } from './helpers';
@@ -228,6 +229,33 @@ describe('vault', () => {
     expect(vault.getView('A-20261212-ventas-03')!.hud).toBe('completada');
   });
 
+  it('una acción fallida o rechazada con la fecha pasada no queda Vencida ni abierta', async () => {
+    tv.write(`acciones/${ID}.md`, actionMd({ estado: 'fallida', vence: '2026-12-11' }));
+    tv.write('acciones/A-20261212-ventas-02.md', actionMd({ id: 'A-20261212-ventas-02', estado: 'rechazada', vence: '2026-12-11' }));
+    await vault.start();
+    expect(view()).toMatchObject({ hud: 'fallida', vencida: false });
+    expect(vault.getView('A-20261212-ventas-02')).toMatchObject({ hud: 'rechazada', vencida: false });
+  });
+
+  it('un título que el YAML lee como número sigue siendo texto', async () => {
+    tv.write(`acciones/${ID}.md`, actionMd().replace('titulo: "Revisar la propuesta: versión 2"', 'titulo: 2026'));
+    await vault.start();
+    expect(view().error).toBeNull();
+    expect(view().accion?.titulo).toBe('2026');
+  });
+
+  it('te_toca marcada hecha sobre una rev anterior pide volver a marcarla, no decidir', async () => {
+    const md = (rev: number) => actionMd({ estado: 'te_toca', tipo: 'manual', responsable: 'dueno', opciones: [], rev });
+    tv.write(`acciones/${ID}.md`, md(3));
+    await vault.start();
+    await vault.marcarHecha(ID);
+    tv.write(`acciones/${ID}.md`, md(4));
+    await vault.rescan();
+    expect(view()).toMatchObject({ decisionObsoleta: true, puedeMarcarHecha: true });
+    expect(view().avisos.join(' ')).toMatch(/vuelve a marcarla/);
+    expect(view().avisos.join(' ')).not.toMatch(/Vuelve a decidir/);
+  });
+
   it('Sin noticias queda apagado sin VAULT_SIN_NOTICIAS_HORAS', async () => {
     tv.write(`acciones/${ID}.md`, actionMd({ estado: 'en_curso', vence: null, actualizado: '2026-12-01T06:00:00-03:00' }));
     await vault.start();
@@ -363,5 +391,16 @@ describe('vault', () => {
     await vault.start();
     expect(vault.snapshot().perfilError).toBeNull();
     expect(vault.snapshot().perfil).toMatchObject({ objetivos: [], repartoSemanal: { alfa: 0, beta: 0 } });
+  });
+});
+
+describe('VAULT_TZ', () => {
+  it('una zona inválida no bota el servidor: usa America/Santiago y avisa', () => {
+    const avisos: string[] = [];
+    expect(vaultTimeZone('Santiago', (m) => avisos.push(m))).toBe('America/Santiago');
+    expect(avisos[0]).toMatch(/Santiago/);
+    expect(vaultTimeZone('Europe/Madrid', (m) => avisos.push(m))).toBe('Europe/Madrid');
+    expect(vaultTimeZone(undefined, (m) => avisos.push(m))).toBe('America/Santiago');
+    expect(avisos).toHaveLength(1);
   });
 });

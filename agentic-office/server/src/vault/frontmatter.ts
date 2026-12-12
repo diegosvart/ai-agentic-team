@@ -8,6 +8,8 @@
  * - listas en bloque (`clave:` y debajo `- valor`), cuyos elementos pueden ser mapas
  *   (`- id: X` seguido de `  clave: valor` mas indentado).
  *
+ * Un valor que empieza con un backtick (`npm test` falla) se lee como texto, aunque YAML lo reserve.
+ *
  * Todo lo demas falla con un mensaje y numero de linea: el HUD lo muestra como «Archivo con error»
  * en vez de adivinar.
  */
@@ -30,6 +32,14 @@ export interface ParsedDoc {
 
 const KEY = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
+/**
+ * Una comilla solo abre texto entre comillas al empezar un valor: tras el inicio, un espacio, `:`, `,`,
+ * `[`, `{` o `-`. Asi un apostrofo dentro de una palabra (O'Brien, it's) es texto normal, como en YAML.
+ */
+function opensQuote(s: string, i: number): boolean {
+  return i === 0 || /[\s:,[{-]/.test(s[i - 1] ?? '');
+}
+
 /** Quita un comentario `#` que no este dentro de comillas y vaya precedido de espacio o inicio. */
 function stripComment(s: string): string {
   let quote: string | null = null;
@@ -40,7 +50,7 @@ function stripComment(s: string): string {
       else if (c === quote) quote = null;
       continue;
     }
-    if (c === '"' || c === "'") quote = c;
+    if ((c === '"' || c === "'") && opensQuote(s, i)) quote = c;
     else if (c === '#' && (i === 0 || /\s/.test(s[i - 1] ?? ''))) return s.slice(0, i);
   }
   return s;
@@ -66,7 +76,7 @@ export function parseScalar(input: string, line: number): Scalar {
   if (raw === 'false') return false;
   if (raw.startsWith('"') || raw.startsWith("'")) return parseQuoted(raw, line);
   if (/^-?\d+(\.\d+)?$/.test(raw)) return Number(raw);
-  if (/^[[{|>&*!%@`]/.test(raw)) throw new FrontmatterError(`valor no soportado: ${raw.slice(0, 20)}`, line);
+  if (/^[[{|>&*!%@]/.test(raw)) throw new FrontmatterError(`valor no soportado: ${raw.slice(0, 20)}`, line);
   return raw;
 }
 
@@ -84,7 +94,7 @@ function splitTop(s: string, line: number): string[] {
       } else if (c === quote) quote = null;
       continue;
     }
-    if (c === '"' || c === "'") {
+    if ((c === '"' || c === "'") && cur.trim() === '') {
       quote = c;
       cur += c;
     } else if (c === '[' || c === ']' || c === '{' || c === '}') {

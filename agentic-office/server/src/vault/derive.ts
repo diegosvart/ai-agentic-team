@@ -68,6 +68,9 @@ export function startOfLocalDay(day: string, timeZone: string): number {
   return ms;
 }
 
+/** Estados en que la accion ya termino: no vencen ni cuentan como abiertas. */
+const CERRADOS: ReadonlySet<MdAction['estado']> = new Set(['completada', 'fallida', 'rechazada']);
+
 export interface ActionFile {
   id: string;
   ruta: string;
@@ -106,7 +109,7 @@ export function deriveView(file: ActionFile, decision: MdDecision | null, opts: 
   }
 
   const hoy = localDate(opts.now, opts.timeZone);
-  const vencida = a.vence !== null && a.estado !== 'completada' && a.vence < hoy;
+  const vencida = a.vence !== null && !CERRADOS.has(a.estado) && a.vence < hoy;
   const espera = a.estado === 'pendiente_decision' || a.estado === 'te_toca';
   const idOk = decision !== null && decision.id === a.id;
   const decisionObsoleta = espera && idOk && decision.revAccion < a.rev;
@@ -121,7 +124,11 @@ export function deriveView(file: ActionFile, decision: MdDecision | null, opts: 
     base.avisos.push(`Te toca, pero responsable dice «${a.responsable}» y el dueño configurado es «${opts.owner}».`);
   }
   if (decisionObsoleta) {
-    base.avisos.push(`Decidiste sobre la rev ${decision.revAccion}; la acción va en la rev ${a.rev}. Vuelve a decidir.`);
+    base.avisos.push(
+      a.estado === 'te_toca'
+        ? `La marcaste hecha sobre la rev ${decision.revAccion}; la acción va en la rev ${a.rev}. Revísala y vuelve a marcarla.`
+        : `Decidiste sobre la rev ${decision.revAccion}; la acción va en la rev ${a.rev}. Vuelve a decidir.`,
+    );
   }
   const horas = opts.sinNoticiasHoras;
   const sinNoticias =

@@ -9,10 +9,23 @@ const decisionBody = z.object({
 });
 const hechaBody = z.object({ nota: z.string().max(2000).optional() });
 
-/** true si la conexion viene de este mismo equipo. */
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/** Nombre de host de una cabecera Host, sin puerto y en minusculas. */
+export function hostName(host: string | undefined): string {
+  const h = (host ?? '').trim().toLowerCase();
+  if (h.startsWith('[')) return h.slice(0, h.indexOf(']') + 1);
+  return h.split(':')[0] ?? '';
+}
+
+/**
+ * true si la conexion viene de este mismo equipo y apunta a un nombre local. Mirar solo la IP no basta:
+ * con DNS rebinding una pagina web hace que su dominio apunte a 127.0.0.1 y el navegador manda su Host.
+ */
 export function isLocalRequest(req: FastifyRequest): boolean {
   const ip = req.socket.remoteAddress ?? '';
-  return ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
+  const ipLocal = ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
+  return ipLocal && LOCAL_HOSTS.has(hostName(req.headers.host));
 }
 
 /**

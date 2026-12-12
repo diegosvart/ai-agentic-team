@@ -26,6 +26,18 @@ describe('frontmatter', () => {
     ]);
   });
 
+  it('un apóstrofo dentro de una palabra no abre comillas y el comentario se quita igual', () => {
+    const { data } = parseDoc("---\ntitulo: Llamar a O'Brien # cliente\nnota: it's done\netiquetas: [O'Brien, 'con, coma']\n---\n");
+    expect(data.titulo).toBe("Llamar a O'Brien");
+    expect(data.nota).toBe("it's done");
+    expect(data.etiquetas).toEqual(["O'Brien", 'con, coma']);
+  });
+
+  it('un valor que empieza con backtick es texto', () => {
+    const { data } = parseDoc('---\ntitulo: `npm test` falla en CI\n---\n');
+    expect(data.titulo).toBe('`npm test` falla en CI');
+  });
+
   it('acepta CRLF y BOM, como los archivos guardados en Windows', () => {
     const { data } = parseDoc('﻿---\r\nid: A-1\r\nrev: 2\r\n---\r\ncuerpo\r\n');
     expect(data).toMatchObject({ id: 'A-1', rev: 2 });

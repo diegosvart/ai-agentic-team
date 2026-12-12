@@ -84,6 +84,16 @@ describe('API de la bandeja .md', () => {
     await abierta.close();
   });
 
+  it('desde este equipo exige un Host local: frena el DNS rebinding', async () => {
+    const rebind = { headers: { host: 'malicioso.example:8787' } };
+    expect((await api.inject({ method: 'GET', url: '/api/vault', ...rebind })).statusCode).toBe(403);
+    expect((await post(`/api/vault/acciones/${ID}/decision`, { decision: 'aprobar' }, rebind)).statusCode).toBe(403);
+    expect(vault.getView(ID)!.decision).toBeNull();
+    for (const host of ['localhost:8787', '127.0.0.1:5173', '[::1]:8787', 'LOCALHOST']) {
+      expect((await api.inject({ method: 'GET', url: '/api/vault', headers: { host } })).statusCode).toBe(200);
+    }
+  });
+
   it('frena orígenes ajenos', async () => {
     const r = await post(`/api/vault/acciones/${ID}/decision`, { decision: 'aprobar' }, { headers: { origin: 'https://malicioso.example' } });
     expect(r.statusCode).toBe(403);

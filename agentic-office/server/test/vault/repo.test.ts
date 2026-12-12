@@ -31,7 +31,7 @@ describe('lo que trae el repo', () => {
     }
     expect(readFileSync(join(REPO, 'CLAUDE.md'), 'utf8')).toContain('vault/PROTOCOLO.md');
     const settings = JSON.parse(readFileSync(join(REPO, '.claude', 'settings.json'), 'utf8'));
-    expect(settings.permissions.deny).toEqual(expect.arrayContaining(['Write(vault/decisiones/**)', 'Edit(vault/decisiones/**)']));
+    expect(settings.permissions.deny).toEqual(expect.arrayContaining(['Write(/vault/decisiones/**)', 'Edit(/vault/decisiones/**)', 'Write(vault/decisiones/**)', 'Edit(vault/decisiones/**)']));
   });
 
   it('deja fuera de git el estado vivo y lo personal', () => {
@@ -84,6 +84,9 @@ describe('esperar-decision.mjs', () => {
     expect(vaultDirFromDotEnv(fakeRepo)).toBe('desde-env');
     expect(vaultDirFrom(null, {}, fakeRepo)).toBe(join(fakeRepo, 'desde-env'));
     expect(vaultDirFrom(null, { VAULT_DIR: '/abs/v' }, fakeRepo)).toBe('/abs/v');
+    // Un --vault relativo tambien va contra la raiz del repo, no contra la carpeta actual.
+    expect(vaultDirFrom('otra/carpeta', {}, fakeRepo)).toBe(join(fakeRepo, 'otra', 'carpeta'));
+    expect(vaultDirFrom('/abs/w', {}, fakeRepo)).toBe('/abs/w');
   });
 
   it('sale con 2 si se acaba el tiempo y con 1 si la acción no existe o el id es malo', async () => {

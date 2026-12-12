@@ -25,7 +25,10 @@ const isoDateTime = z
 const date = z.string().regex(DATE, 'fecha AAAA-MM-DD');
 const prioridad = z.union([z.literal(1), z.literal(2), z.literal(3)]);
 const minutes = z.number().int().min(0).max(100_000).nullable().default(null);
-const text = (max: number) => z.string().trim().min(1).max(max);
+/** Un titulo como `2026` o `true` llega del YAML como numero o booleano: se lee como texto. */
+const asText = (v: unknown) => (typeof v === 'number' || typeof v === 'boolean' ? String(v) : v);
+const text = (max: number) => z.preprocess(asText, z.string().trim().min(1).max(max));
+const optText = (max: number) => z.preprocess(asText, z.string().max(max).nullable().default(null));
 
 const actionFm = z
   .object({
@@ -37,7 +40,7 @@ const actionFm = z
     estado: z.enum(MD_ESTADOS),
     responsable: z.string().regex(AGENT, 'responsable en minúsculas: agente o el dueño (VAULT_OWNER)').default('agente'),
     prioridad,
-    objetivo: z.string().max(60).nullable().default(null),
+    objetivo: optText(60),
     sesion_id: z.string().regex(MD_SESSION_ID_PATTERN, 'id S-AAAAMMDD-<agente>-NN').nullable().default(null),
     opciones: z.array(z.string().regex(OPTION, 'opción en minúsculas, p. ej. aprobar')).max(8).nullable().default(null),
     requiere_nota: z.boolean().default(false),
@@ -73,7 +76,7 @@ const sessionFm = z
     agente: z.string().regex(AGENT, 'agente en minúsculas, p. ej. ventas'),
     proyecto,
     meta: text(300),
-    objetivo: z.string().max(60).nullable().default(null),
+    objetivo: optText(60),
     inicio: isoDateTime,
     fin: isoDateTime.nullable().default(null),
     estado: z.enum(['abierta', 'cumplida', 'parcial', 'no_cumplida']),
@@ -96,7 +99,7 @@ const sessionFm = z
 const decisionFm = z.object({
   id: z.string().regex(MD_ACTION_ID_PATTERN),
   decision: z.string().regex(OPTION),
-  nota: z.string().max(2000).nullable().default(null),
+  nota: optText(2000),
   decidido_por: z.string().min(1).max(60),
   decidido_en: isoDateTime,
   rev_accion: z.number().int().min(1),

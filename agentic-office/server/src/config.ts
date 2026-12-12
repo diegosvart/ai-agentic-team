@@ -18,6 +18,20 @@ export function ownerId(value: string | undefined): string {
   return /^[a-z][a-z0-9-]{0,40}$/.test(v) && v !== 'agente' ? v : 'dueno';
 }
 
+/** VAULT_TZ si es una zona IANA valida; si no, America/Santiago con un aviso, para no botar el servidor. */
+export function vaultTimeZone(value: string | undefined, warn: (msg: string) => void = console.warn): string {
+  const fallback = 'America/Santiago';
+  const v = value?.trim();
+  if (!v) return fallback;
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: v });
+    return v;
+  } catch {
+    warn(`VAULT_TZ «${v}» no es una zona horaria válida; se usa ${fallback}.`);
+    return fallback;
+  }
+}
+
 function positiveOrNull(value: string | undefined): number | null {
   const n = Number.parseFloat(value ?? '');
   return Number.isFinite(n) && n > 0 ? n : null;
@@ -53,7 +67,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       .map((o) => o.trim().replace(/\/$/, ''))
       .filter(Boolean),
     vaultDir: resolveVaultDir(env.VAULT_DIR),
-    vaultTz: str(env.VAULT_TZ, 'America/Santiago'),
+    vaultTz: vaultTimeZone(env.VAULT_TZ),
     vaultOwner: ownerId(env.VAULT_OWNER),
     sinNoticiasHoras: positiveOrNull(env.VAULT_SIN_NOTICIAS_HORAS),
     vaultAllowRemote: env.VAULT_ALLOW_REMOTE?.trim() === '1',

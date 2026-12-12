@@ -13,6 +13,8 @@ interface Props {
   onChanged: (view: MdActionView) => void;
   /** Accion a mostrar al abrir (por ejemplo desde Mi vista). */
   focusId?: string | null;
+  /** Se llama cuando ya se mostro `focusId` (o ya no existe), para que el padre lo limpie. */
+  onFocused?: () => void;
 }
 
 export function VaultDisabled({ snapshot }: { snapshot: VaultSnapshot }) {
@@ -24,7 +26,7 @@ export function VaultDisabled({ snapshot }: { snapshot: VaultSnapshot }) {
   );
 }
 
-export function BandejaPanel({ snapshot, loading, error, onReload, onChanged, focusId }: Props) {
+export function BandejaPanel({ snapshot, loading, error, onReload, onChanged, focusId, onFocused }: Props) {
   const [verCerradas, setVerCerradas] = useState(false);
   const listRef = useRef<HTMLUListElement>(null);
   const acciones = useMemo(() => [...(snapshot?.acciones ?? [])].sort(porUrgencia), [snapshot]);
@@ -32,14 +34,28 @@ export function BandejaPanel({ snapshot, loading, error, onReload, onChanged, fo
   const cerradas = acciones.length - abiertas.length;
   const visibles = verCerradas ? acciones : abiertas;
 
-  const scrollTo = (id: string) => {
+  const scrollTo = (id: string): boolean => {
     const el = listRef.current?.querySelector<HTMLElement>(`[data-md-id="${CSS.escape(id)}"]`);
-    el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    el?.querySelector<HTMLElement>('article')?.focus();
+    if (!el) return false;
+    el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    el.querySelector<HTMLElement>('article')?.focus();
+    return true;
   };
+  // Se reintenta en cada render hasta que la accion este en la lista (la bandeja puede venir cargando);
+  // una accion cerrada abre la lista de cerradas. Al mostrarla, o si ya no existe, se avisa al padre.
   useEffect(() => {
-    if (focusId) scrollTo(focusId);
-  }, [focusId]);
+    if (!focusId || !snapshot) return;
+    const target = acciones.find((v) => v.id === focusId);
+    if (!target) {
+      if (!loading) onFocused?.();
+      return;
+    }
+    if (esCerrada(target) && !verCerradas) {
+      setVerCerradas(true);
+      return;
+    }
+    if (scrollTo(focusId)) onFocused?.();
+  });
 
   if (!snapshot) {
     if (loading) return <LoadingState label="Leyendo la bandeja…" />;

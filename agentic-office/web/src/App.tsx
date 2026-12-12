@@ -171,6 +171,7 @@ export function App() {
                     onReload={vault.reload}
                     onChanged={vault.reload}
                     focusId={focusMd}
+                    onFocused={() => setFocusMd(null)}
                   />
                 ) : tab === 'activity' ? (
                   <ActivityPanel tasks={office.tasks} agents={agents} />

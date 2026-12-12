@@ -95,10 +95,11 @@ export function vaultDirFromDotEnv(repoRoot = REPO_ROOT) {
 /**
  * Carpeta del vault, con la misma regla que el servidor: --vault, luego VAULT_DIR del entorno,
  * luego VAULT_DIR de agentic-office/.env y por ultimo <repo>/vault. Una ruta relativa de
- * VAULT_DIR se resuelve contra la raiz del repo, como en config.ts.
+ * --vault o de VAULT_DIR se resuelve contra la raiz del repo, como en config.ts.
  */
 export function vaultDirFrom(argVault, env = process.env, repoRoot = REPO_ROOT) {
-  if (argVault) return resolve(argVault);
+  // Relativa, --vault tambien va contra la raiz del repo: el comando da lo mismo desde cualquier carpeta.
+  if (argVault) return isAbsolute(argVault) ? argVault : resolve(repoRoot, argVault);
   const d = (env.VAULT_DIR && env.VAULT_DIR.trim()) || vaultDirFromDotEnv(repoRoot);
   if (d) return isAbsolute(d) ? d : resolve(repoRoot, d);
   return resolve(repoRoot, 'vault');

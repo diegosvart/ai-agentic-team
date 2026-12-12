@@ -42,7 +42,7 @@ variables ya definidas en el entorno tienen prioridad.
 | `WEBHOOK_ALLOW_PRIVATE` | (vacia) | `1` permite al conector webhook llamar a direcciones privadas. |
 | `CORS_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Origenes externos que pueden usar la API (coma). El mismo origen siempre se admite; el resto recibe 403 al modificar datos. |
 | `VAULT_DIR` | `<repo>/vault` | Carpeta de la bandeja .md. Si no existe, la bandeja queda apagada y el HUD lo dice. |
-| `VAULT_TZ` | `America/Santiago` | Zona horaria para "hoy", vencimientos y la semana de tiempos. |
+| `VAULT_TZ` | `America/Santiago` | Zona horaria IANA para "hoy", vencimientos y la semana de tiempos. Si no es valida, el servidor avisa y usa `America/Santiago`. |
 | `VAULT_SIN_NOTICIAS_HORAS` | (vacia) | Horas sin cambios para marcar una accion en curso como "Sin noticias". Vacia la apaga. |
 | `VAULT_OWNER` | `dueno` | Id del dueño de la bandeja, en minusculas: el `responsable` de las acciones que le tocan y la firma de sus decisiones. |
 | `VAULT_ALLOW_REMOTE` | (vacia) | `1` abre la bandeja a otros equipos de la red (leer, decidir y sus eventos SSE). Por defecto solo desde este PC (`127.0.0.1`). |
@@ -59,7 +59,7 @@ el servidor escribe la decision en `vault/decisiones/`; el agente la espera con
   al HUD por el mismo SSE (`md_action.updated`, `md_action.removed`, `vault.changed`).
 - Rutas: `GET /api/vault`, `GET /api/vault/acciones/:id`, `POST /api/vault/acciones/:id/decision`,
   `POST /api/vault/acciones/:id/hecha`. Salvo `VAULT_ALLOW_REMOTE=1`, todas piden una conexion desde
-  este PC y los eventos de la bandeja no salen por SSE hacia otros equipos; las POST piden ademas
+  este PC con un Host local (`localhost`, `127.0.0.1` o `[::1]`, para frenar el DNS rebinding) y los eventos de la bandeja no salen por SSE hacia otros equipos; las POST piden ademas
   mismo origen. Las respuestas no incluyen rutas absolutas del disco.
 - El indice `md_actions` vive en una SQLite en memoria que se rehace al arrancar.
 - `node vault/tools/esperar-decision.mjs` busca el vault con la misma regla que el servidor

@@ -34,7 +34,11 @@ export function presencia(v: MdActionView): Presencia {
 export function motivo(v: MdActionView): string | null {
   const a = v.accion;
   if (!a) return null;
-  if (v.decisionObsoleta) return 'La acción cambió después de tu decisión: vuelve a decidir.';
+  if (v.decisionObsoleta) {
+    return a.estado === 'te_toca'
+      ? 'La acción cambió después de que la marcaste hecha: revísala y vuelve a marcarla.'
+      : 'La acción cambió después de tu decisión: vuelve a decidir.';
+  }
   if (v.puedeDecidir) return primeraLinea(a.pregunta) ?? 'El agente espera tu decisión para seguir.';
   if (v.puedeMarcarHecha) return 'Es una acción manual tuya. Márcala hecha cuando la termines.';
   return null;

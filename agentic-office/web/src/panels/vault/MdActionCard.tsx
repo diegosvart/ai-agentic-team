@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import type { MdActionView } from '@agentic-office/shared';
 import { api } from '../../api/client';
 import { formatTime } from '../format';
@@ -23,6 +23,11 @@ export function MdBadge({ view }: { view: MdActionView }) {
  */
 export function MdActionCard({ view, expanded = true, onChanged }: Props) {
   const [open, setOpen] = useState(expanded);
+  // Si la accion pasa a pedirte algo (p. ej. llega una decision pendiente), se abre sola. No se cierra
+  // sola: podrias estar leyendola.
+  useEffect(() => {
+    if (expanded) setOpen(true);
+  }, [expanded]);
   const p = presencia(view);
   const a = view.accion;
 
