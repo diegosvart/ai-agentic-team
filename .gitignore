@@ -44,3 +44,16 @@ Thumbs.db
 
 # Cursor / IDE project state
 .cursor/
+
+# Bandeja .md: estado vivo y datos personales, fuera de git (el repo es público; ver vault/PROTOCOLO.md)
+vault/acciones/*
+vault/decisiones/*
+vault/sesiones/*
+vault/perfil/*
+vault/agentes/*
+!vault/acciones/.gitkeep
+!vault/perfil/.gitkeep
+!vault/agentes/.gitkeep
+!vault/decisiones/.gitkeep
+!vault/sesiones/.gitkeep
+vault/.obsidian/workspace*.json

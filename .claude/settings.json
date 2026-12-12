@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "deny": [
+      "Write(vault/decisiones/**)",
+      "Edit(vault/decisiones/**)"
+    ]
+  }
+}

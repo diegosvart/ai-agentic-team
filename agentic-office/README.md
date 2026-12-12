@@ -41,6 +41,33 @@ variables ya definidas en el entorno tienen prioridad.
 | `MOCK_STEP_DELAY_MS` | `900` | Pausa entre pasos en simulacion (para que se vea la animacion). |
 | `WEBHOOK_ALLOW_PRIVATE` | (vacia) | `1` permite al conector webhook llamar a direcciones privadas. |
 | `CORS_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Origenes externos que pueden usar la API (coma). El mismo origen siempre se admite; el resto recibe 403 al modificar datos. |
+| `VAULT_DIR` | `<repo>/vault` | Carpeta de la bandeja .md. Si no existe, la bandeja queda apagada y el HUD lo dice. |
+| `VAULT_TZ` | `America/Santiago` | Zona horaria para "hoy", vencimientos y la semana de tiempos. |
+| `VAULT_SIN_NOTICIAS_HORAS` | (vacia) | Horas sin cambios para marcar una accion en curso como "Sin noticias". Vacia la apaga. |
+| `VAULT_ALLOW_REMOTE` | (vacia) | `1` acepta decisiones desde otros equipos de la red. Por defecto solo desde este PC (`127.0.0.1`). |
+
+## Bandeja .md (fase M del puente)
+
+Los agentes de Claude Code dejan sus acciones como archivos .md en `vault/` (en la raiz del repo) y
+el HUD las muestra en las pestañas **Mi vista** y **Bandeja**, sin API key. Diego decide en el HUD y
+el servidor escribe la decision en `vault/decisiones/`; el agente la espera con
+`node vault/tools/esperar-decision.mjs <id> --max 9m`. El protocolo completo para agentes esta en
+[`vault/PROTOCOLO.md`](../vault/PROTOCOLO.md) y el `CLAUDE.md` de la raiz lo enlaza.
+
+- El servidor vigila la carpeta (`fs.watch` con 300 ms de espera y un barrido cada 30 s) y avisa
+  al HUD por el mismo SSE (`md_action.updated`, `md_action.removed`, `vault.changed`).
+- Rutas: `GET /api/vault`, `GET /api/vault/acciones/:id`, `POST /api/vault/acciones/:id/decision`,
+  `POST /api/vault/acciones/:id/hecha`. Las POST piden mismo origen y, salvo `VAULT_ALLOW_REMOTE=1`,
+  una conexion desde este PC.
+- El repo es publico: `acciones/`, `decisiones/`, `sesiones/`, `perfil/` y `agentes/` quedan fuera
+  de git. Copia `vault/plantillas/objetivos.md` a `vault/perfil/objetivos.md` y pon tus proyectos.
+- `.claude/settings.json` niega a Claude Code `Write` y `Edit` sobre `vault/decisiones/**`. La regla
+  no cubre comandos de `Bash`, y si `VAULT_DIR` apunta fuera del repo hay que agregarla con ruta
+  absoluta (`//ruta/al/vault/decisiones/**`) en la configuracion de cada equipo.
+- Con OneDrive, deja el vault fuera de la carpeta sincronizada o pausa la sincronizacion: las
+  copias de conflicto aparecen en el HUD como archivo con error.
+- Los campos extra en el frontmatter se ignoran, asi que un hook o una version futura puede
+  agregar los suyos sin romper el formato.
 
 ## Estructura
 

@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useOffice, type StatusMap } from './api/useOffice';
+import { useVault } from './api/useVault';
 import { OfficeCanvas } from './office/OfficeCanvas';
 import { ActionsPanel } from './panels/ActionsPanel';
 import { ActivityPanel } from './panels/ActivityPanel';
@@ -8,8 +9,10 @@ import { ApprovalsPanel } from './panels/ApprovalsPanel';
 import { RequestBar } from './panels/RequestBar';
 import { TeamPanel } from './panels/TeamPanel';
 import { ErrorState, LoadingState } from './panels/ui';
+import { BandejaPanel } from './panels/vault/BandejaPanel';
+import { MiVistaPanel } from './panels/vault/MiVistaPanel';
 
-type TabKey = 'activity' | 'approvals' | 'team' | 'actions';
+type TabKey = 'mine' | 'inbox' | 'activity' | 'approvals' | 'team' | 'actions';
 
 const CONNECTION_LABEL = {
   connecting: 'Conectando…',
@@ -19,7 +22,10 @@ const CONNECTION_LABEL = {
 
 export function App() {
   const office = useOffice();
-  const [tab, setTab] = useState<TabKey>('activity');
+  const vault = useVault(office.subscribe, office.connection);
+  // La portada del HUD es la vista personal (fase M del puente).
+  const [tab, setTab] = useState<TabKey>('mine');
+  const [focusMd, setFocusMd] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const tabRefs = useRef<Partial<Record<TabKey, HTMLButtonElement | null>>>({});
 
@@ -33,7 +39,11 @@ export function App() {
   // Si el agente seleccionado se borra, la ficha se cierra sola.
   const selected = agents.find((a) => a.id === selectedId) ?? null;
 
+  const vista = vault.snapshot?.habilitado ? vault.snapshot.vista : null;
+  const teNecesita = vista ? vista.pendientesDecision.length + vista.teToca.length : 0;
   const tabs: Array<{ key: TabKey; label: string; count?: number }> = [
+    { key: 'mine', label: 'Mi vista', count: teNecesita },
+    { key: 'inbox', label: 'Bandeja' },
     { key: 'activity', label: 'Actividad' },
     { key: 'approvals', label: 'Aprobaciones', count: office.approvals.length },
     { key: 'team', label: 'Equipo' },
@@ -140,6 +150,27 @@ export function App() {
                     actions={office.actions}
                     tasks={office.tasks}
                     onClose={() => setSelectedId(null)}
+                  />
+                ) : tab === 'mine' ? (
+                  <MiVistaPanel
+                    snapshot={vault.snapshot}
+                    loading={vault.loading}
+                    error={vault.error}
+                    onReload={vault.reload}
+                    onChanged={vault.reload}
+                    onOpenAction={(id) => {
+                      setFocusMd(id);
+                      selectTab('inbox');
+                    }}
+                  />
+                ) : tab === 'inbox' ? (
+                  <BandejaPanel
+                    snapshot={vault.snapshot}
+                    loading={vault.loading}
+                    error={vault.error}
+                    onReload={vault.reload}
+                    onChanged={vault.reload}
+                    focusId={focusMd}
                   />
                 ) : tab === 'activity' ? (
                   <ActivityPanel tasks={office.tasks} agents={agents} />

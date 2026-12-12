@@ -39,6 +39,14 @@ export interface Config {
    * Sin login, cualquier otro origen queda bloqueado. Por defecto, el servidor de Vite.
    */
   corsOrigins?: string[];
+  /** Carpeta del vault .md (fase M). Si no existe, la bandeja queda apagada. */
+  vaultDir?: string;
+  /** Zona horaria para "hoy", la semana y los vencimientos del vault. */
+  vaultTz?: string;
+  /** Horas sin cambios para marcar una accion en_curso como "Sin noticias"; null = apagado. */
+  sinNoticiasHoras?: number | null;
+  /** Acepta decisiones desde otras maquinas de la red. Por defecto solo desde este equipo. */
+  vaultAllowRemote?: boolean;
 }
 
 // ---------- Persistencia ----------
