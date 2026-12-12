@@ -5,7 +5,7 @@ proyecto: alfa               # una clave de reparto_semanal en vault/perfil/obje
 titulo: "Qué se hace, en pocas palabras"
 tipo: tarea                  # tarea | ejecucion | decision | manual
 estado: en_cola              # ver PROTOCOLO.md
-responsable: agente          # agente | diego (diego = acción manual de Diego)
+responsable: agente          # agente, o el id del dueño (VAULT_OWNER, por defecto dueno) si es una acción manual suya
 prioridad: 2                 # 1 alta, 2 media, 3 baja
 objetivo:                    # id en vault/perfil/objetivos.md
 sesion_id:                   # S-AAAAMMDD-agente-NN
@@ -24,7 +24,7 @@ rama:                        # opcional
 Qué hizo el agente y por qué.
 
 ## Pregunta
-Solo en pendiente_decision: la pregunta concreta para Diego.
+Solo en pendiente_decision: la pregunta concreta para el dueño.
 
 ## Bitácora
 - HH:MM Creada.

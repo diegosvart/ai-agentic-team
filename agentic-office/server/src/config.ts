@@ -12,6 +12,12 @@ export function resolveVaultDir(value: string | undefined): string {
   return isAbsolute(v) ? v : resolve(REPO_ROOT, v);
 }
 
+/** VAULT_OWNER en minusculas (p. ej. tu nombre). Si falta o no es valido, el rol neutro 'dueno'. */
+export function ownerId(value: string | undefined): string {
+  const v = value?.trim().toLowerCase() ?? '';
+  return /^[a-z][a-z0-9-]{0,40}$/.test(v) && v !== 'agente' ? v : 'dueno';
+}
+
 function positiveOrNull(value: string | undefined): number | null {
   const n = Number.parseFloat(value ?? '');
   return Number.isFinite(n) && n > 0 ? n : null;
@@ -48,6 +54,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       .filter(Boolean),
     vaultDir: resolveVaultDir(env.VAULT_DIR),
     vaultTz: str(env.VAULT_TZ, 'America/Santiago'),
+    vaultOwner: ownerId(env.VAULT_OWNER),
     sinNoticiasHoras: positiveOrNull(env.VAULT_SIN_NOTICIAS_HORAS),
     vaultAllowRemote: env.VAULT_ALLOW_REMOTE?.trim() === '1',
   };

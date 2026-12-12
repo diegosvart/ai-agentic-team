@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -22,7 +22,7 @@ function run(args: string[]): Promise<{ code: number | null; out: string; err: s
 }
 
 const decisionMd = (rev: number) =>
-  `---\nid: ${ID}\ndecision: aprobar\nnota: "ok"\ndecidido_por: diego\ndecidido_en: 2026-12-12T12:05:00-03:00\nrev_accion: ${rev}\n---\n`;
+  `---\nid: ${ID}\ndecision: aprobar\nnota: "ok"\ndecidido_por: dueno\ndecidido_en: 2026-12-12T12:05:00-03:00\nrev_accion: ${rev}\n---\n`;
 
 describe('lo que trae el repo', () => {
   it('trae protocolo, plantillas, regla deny y CLAUDE.md que apunta al protocolo', () => {
@@ -63,6 +63,27 @@ describe('esperar-decision.mjs', () => {
     const r = await p;
     expect(r.code).toBe(0);
     expect(r.err).toMatch(/rev/i);
+  });
+
+  it('no toma una decisión con otro id ni con una rev mayor', async () => {
+    tv.write(`decisiones/${ID}.md`, decisionMd(2).replace(`id: ${ID}`, 'id: A-20261212-ventas-07'));
+    const otroId = await run([ID, '--vault', tv.dir, '--max', '1s', '--cada', '200ms']);
+    expect(otroId.code).toBe(2);
+    expect(otroId.err).toMatch(/no vale para esta accion/);
+    tv.write(`decisiones/${ID}.md`, decisionMd(3));
+    expect((await run([ID, '--vault', tv.dir, '--max', '1s', '--cada', '200ms'])).code).toBe(2);
+  });
+
+  it('busca el vault como el servidor: VAULT_DIR relativo a la raíz del repo y el .env de agentic-office', async () => {
+    const { vaultDirFrom, vaultDirFromDotEnv } = await import(SCRIPT);
+    const fakeRepo = tv.dir;
+    expect(vaultDirFrom(null, { VAULT_DIR: 'otra/carpeta' }, fakeRepo)).toBe(join(fakeRepo, 'otra', 'carpeta'));
+    expect(vaultDirFrom(null, {}, fakeRepo)).toBe(join(fakeRepo, 'vault'));
+    mkdirSync(join(fakeRepo, 'agentic-office'));
+    writeFileSync(join(fakeRepo, 'agentic-office', '.env'), 'PORT=1\nVAULT_DIR="desde-env" # comentario\n');
+    expect(vaultDirFromDotEnv(fakeRepo)).toBe('desde-env');
+    expect(vaultDirFrom(null, {}, fakeRepo)).toBe(join(fakeRepo, 'desde-env'));
+    expect(vaultDirFrom(null, { VAULT_DIR: '/abs/v' }, fakeRepo)).toBe('/abs/v');
   });
 
   it('sale con 2 si se acaba el tiempo y con 1 si la acción no existe o el id es malo', async () => {

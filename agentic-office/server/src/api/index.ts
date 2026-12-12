@@ -10,7 +10,7 @@ import type { ApiError, HealthResponse, StateResponse } from '@agentic-office/sh
 import { DEFAULT_CORS_ORIGINS } from '../config';
 import type { Config, ConnectorRegistry, Engine, EventBus, LLMProvider, Store } from '../contracts';
 import type { Vault } from '../vault/index';
-import { registerVaultRoutes } from './vault';
+import { isLocalRequest, registerVaultRoutes } from './vault';
 import {
   actionCreateSchema,
   actionPatchSchema,
@@ -304,9 +304,13 @@ export function buildApp(deps: ApiDeps): FastifyInstance {
     res.write('retry: 3000\n\n');
 
     let lastSeq = after ?? 0;
-    const send = (e: { seq: number }) => {
+    // Los eventos de la bandeja .md llevan el texto de las acciones: solo van a este equipo,
+    // igual que las rutas /api/vault, salvo VAULT_ALLOW_REMOTE=1.
+    const vaultVisible = config.vaultAllowRemote === true || isLocalRequest(req);
+    const send = (e: { seq: number; type?: string }) => {
       if (e.seq <= lastSeq) return;
       lastSeq = e.seq;
+      if (!vaultVisible && typeof e.type === 'string' && e.type.startsWith('md_action.')) return;
       res.write(`id: ${epoch}.${e.seq}\ndata: ${JSON.stringify(e)}\n\n`);
     };
 

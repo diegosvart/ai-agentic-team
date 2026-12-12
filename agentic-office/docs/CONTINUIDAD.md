@@ -1,7 +1,7 @@
 # Prompt de continuidad — agentic-office (sesión local)
 
 Copia todo lo que está bajo la línea en una sesión nueva de Claude Code abierta **en tu PC**, en
-`C:\Users\moral\OneDrive\Documentos\repos\ai-agentic-team`. No hace falta trabajar en la nube.
+`<ruta local del repo>`. No hace falta trabajar en la nube.
 
 ---
 

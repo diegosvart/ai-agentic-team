@@ -12,5 +12,5 @@ objetivos: []
 # Objetivos y reparto de tiempo
 
 Copia este archivo a `vault/perfil/objetivos.md` y cambia los proyectos de ejemplo por los tuyos.
-Ese archivo queda fuera de git. Lo escribe Diego, o su agente coordinador con su visto bueno;
+Ese archivo queda fuera de git. Lo escribe el dueño, o su agente coordinador con su visto bueno;
 los demás agentes solo lo leen.

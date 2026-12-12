@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Espera la decision de Diego sobre una accion de la bandeja .md, sin gastar tokens.
+// Espera la decision del dueño sobre una accion de la bandeja .md, sin gastar tokens.
 //
 //   node vault/tools/esperar-decision.mjs <id> [--max 9m] [--vault <ruta>] [--cada 5s]
 //
@@ -68,13 +68,40 @@ function readFm(path) {
   }
 }
 
-export function vaultDirFrom(argVault, env = process.env) {
-  if (argVault) return resolve(argVault);
-  if (env.VAULT_DIR && env.VAULT_DIR.trim()) {
-    const d = env.VAULT_DIR.trim();
-    return isAbsolute(d) ? d : resolve(d);
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+
+/** VAULT_DIR de agentic-office/.env, igual que lo lee el servidor. null si no esta. */
+export function vaultDirFromDotEnv(repoRoot = REPO_ROOT) {
+  let text;
+  try {
+    text = readFileSync(join(repoRoot, 'agentic-office', '.env'), 'utf8');
+  } catch {
+    return null;
   }
-  return resolve(dirname(fileURLToPath(import.meta.url)), '..');
+  for (const line of text.split(/\r?\n/)) {
+    const m = /^\s*(?:export\s+)?VAULT_DIR\s*=\s*(.*)$/.exec(line);
+    if (!m) continue;
+    let v = m[1].trim();
+    const q = v[0];
+    if (q === '"' || q === "'") {
+      const end = v.indexOf(q, 1);
+      v = end > 0 ? v.slice(1, end) : v.slice(1);
+    } else v = v.replace(/\s+#.*$/, '');
+    return v.trim() || null;
+  }
+  return null;
+}
+
+/**
+ * Carpeta del vault, con la misma regla que el servidor: --vault, luego VAULT_DIR del entorno,
+ * luego VAULT_DIR de agentic-office/.env y por ultimo <repo>/vault. Una ruta relativa de
+ * VAULT_DIR se resuelve contra la raiz del repo, como en config.ts.
+ */
+export function vaultDirFrom(argVault, env = process.env, repoRoot = REPO_ROOT) {
+  if (argVault) return resolve(argVault);
+  const d = (env.VAULT_DIR && env.VAULT_DIR.trim()) || vaultDirFromDotEnv(repoRoot);
+  if (d) return isAbsolute(d) ? d : resolve(repoRoot, d);
+  return resolve(repoRoot, 'vault');
 }
 
 /**
@@ -88,8 +115,9 @@ export function check(vaultDir, id) {
   if (!decision || !accion || typeof decision.decision !== 'string') return { estado: 'esperando' };
   const rev = typeof accion.rev === 'number' ? accion.rev : null;
   const revAccion = typeof decision.rev_accion === 'number' ? decision.rev_accion : null;
-  if (rev !== null && revAccion !== null && revAccion < rev) {
-    return { estado: 'obsoleta', rev, rev_accion: revAccion };
+  // Solo vale una decision para esta accion y esta rev exacta, como en el servidor.
+  if (decision.id !== id || rev === null || revAccion !== rev) {
+    return { estado: 'obsoleta', rev, rev_accion: revAccion, id_decision: decision.id ?? null };
   }
   return {
     estado: 'decidida',
@@ -144,7 +172,9 @@ async function main(argv) {
     if (r.estado === 'obsoleta' && !avisoObsoleta) {
       avisoObsoleta = true;
       process.stderr.write(
-        `La decision es sobre la rev ${r.rev_accion} y la accion va en la rev ${r.rev}: el HUD la vuelve a pedir. Sigo esperando.\n`,
+        r.id_decision !== id
+          ? `La decision dice id ${r.id_decision}, no ${id}: no vale para esta accion. Sigo esperando.\n`
+          : `La decision es sobre la rev ${r.rev_accion} y la accion va en la rev ${r.rev}: el HUD la vuelve a pedir. Sigo esperando.\n`,
       );
     }
     const left = deadline - Date.now();

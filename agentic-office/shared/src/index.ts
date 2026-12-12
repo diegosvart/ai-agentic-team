@@ -263,7 +263,8 @@ export type MdHudEstado = MdEstado | 'decidida' | 'sin_noticias' | 'vencida' | '
 export type MdTono = 'neutro' | 'info' | 'acento' | 'aviso' | 'ok' | 'error';
 
 export type MdTipo = 'tarea' | 'ejecucion' | 'decision' | 'manual';
-export type MdResponsable = 'agente' | 'diego';
+/** 'agente' o el id del dueño de la bandeja (VAULT_OWNER, por defecto 'dueno'). */
+export type MdResponsable = string;
 
 /** Una accion tal como esta en vault/acciones/<id>.md. */
 export interface MdAction {
@@ -419,7 +420,8 @@ export interface VistaPersonal {
 export interface VaultSnapshot {
   /** false si VAULT_DIR no existe: el HUD muestra como configurarlo. */
   habilitado: boolean;
-  vaultDir: string;
+  /** Id del dueño de la bandeja (VAULT_OWNER): el valor de responsable en "Te toca". */
+  dueno: string;
   generadoEn: string;
   /** Horas sin cambios para "Sin noticias"; null = apagado (VAULT_SIN_NOTICIAS_HORAS). */
   sinNoticiasHoras: number | null;

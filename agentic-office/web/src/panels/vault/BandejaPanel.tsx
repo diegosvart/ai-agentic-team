@@ -18,7 +18,7 @@ interface Props {
 export function VaultDisabled({ snapshot }: { snapshot: VaultSnapshot }) {
   return (
     <EmptyState title="La bandeja .md está apagada">
-      No existe la carpeta del vault <code>{snapshot.vaultDir}</code>. Créala o define <code>VAULT_DIR</code> y reinicia el
+      No existe la carpeta del vault. Créala o define <code>VAULT_DIR</code> y reinicia el
       servidor.
     </EmptyState>
   );

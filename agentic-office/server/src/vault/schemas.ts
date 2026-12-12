@@ -13,7 +13,7 @@ import { bodySections, type Frontmatter } from './frontmatter';
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const AGENT = /^[a-z][a-z0-9-]{0,40}$/;
 const OPTION = /^[a-z][a-z0-9_]{0,40}$/;
-/** Id de proyecto: los define Diego como claves de reparto_semanal en vault/perfil/objetivos.md. */
+/** Id de proyecto: los define el dueño como claves de reparto_semanal en vault/perfil/objetivos.md. */
 const PROYECTO = /^[a-z][a-z0-9-]{0,40}$/;
 const proyecto = z.string().regex(PROYECTO, 'proyecto en minúsculas, p. ej. alfa');
 
@@ -35,7 +35,7 @@ const actionFm = z
     titulo: text(200),
     tipo: z.enum(['tarea', 'ejecucion', 'decision', 'manual']),
     estado: z.enum(MD_ESTADOS),
-    responsable: z.enum(['agente', 'diego']).default('agente'),
+    responsable: z.string().regex(AGENT, 'responsable en minúsculas: agente o el dueño (VAULT_OWNER)').default('agente'),
     prioridad,
     objetivo: z.string().max(60).nullable().default(null),
     sesion_id: z.string().regex(MD_SESSION_ID_PATTERN, 'id S-AAAAMMDD-<agente>-NN').nullable().default(null),
@@ -59,8 +59,8 @@ const actionFm = z
     if (a.estado === 'pendiente_decision' && !(a.opciones && a.opciones.length > 0)) {
       ctx.addIssue({ code: 'custom', path: ['opciones'], message: 'una acción en pendiente_decision necesita opciones' });
     }
-    if (a.estado === 'te_toca' && a.responsable !== 'diego') {
-      ctx.addIssue({ code: 'custom', path: ['responsable'], message: 'te_toca es para acciones con responsable: diego' });
+    if (a.estado === 'te_toca' && a.responsable === 'agente') {
+      ctx.addIssue({ code: 'custom', path: ['responsable'], message: 'te_toca es para acciones del dueño: pon su id en responsable' });
     }
     if (a.opciones && new Set(a.opciones).size !== a.opciones.length) {
       ctx.addIssue({ code: 'custom', path: ['opciones'], message: 'opciones repetidas' });

@@ -31,7 +31,7 @@ describe('API de la bandeja .md', () => {
     tv.write(`acciones/${ID}.md`, actionMd({ requiereNota: false }));
     tv.write('acciones/A-20261212-ventas-02.md', actionMd({ id: 'A-20261212-ventas-02', requiereNota: true }));
     tv.write('acciones/A-20261212-ventas-03.md', actionMd({ id: 'A-20261212-ventas-03', estado: 'en_curso' }));
-    tv.write('acciones/A-20261212-ventas-04.md', actionMd({ id: 'A-20261212-ventas-04', estado: 'te_toca', tipo: 'tarea', responsable: 'diego' }));
+    tv.write('acciones/A-20261212-ventas-04.md', actionMd({ id: 'A-20261212-ventas-04', estado: 'te_toca', tipo: 'tarea', responsable: 'dueno' }));
     vault = createVault({ dir: tv.dir, bus: fakeBus().bus, tenantId: 't1', timeZone: 'America/Santiago', sinNoticiasHoras: null, dbPath: ':memory:', watch: false, now: () => NOW });
     await vault.start();
     api = app(vault);
@@ -73,11 +73,12 @@ describe('API de la bandeja .md', () => {
     expect((await post(`/api/vault/acciones/${ID}/hecha`, {})).statusCode).toBe(409);
   });
 
-  it('solo acepta decisiones desde este equipo salvo VAULT_ALLOW_REMOTE', async () => {
+  it('la bandeja solo se lee y se decide desde este equipo salvo VAULT_ALLOW_REMOTE', async () => {
     const remote = await post(`/api/vault/acciones/${ID}/decision`, { decision: 'aprobar' }, { remoteAddress: '192.168.1.20' });
     expect(remote.statusCode).toBe(403);
     expect(vault.getView(ID)!.decision).toBeNull();
-    expect((await api.inject({ method: 'GET', url: '/api/vault', remoteAddress: '192.168.1.20' })).statusCode).toBe(200);
+    expect((await api.inject({ method: 'GET', url: '/api/vault', remoteAddress: '192.168.1.20' })).statusCode).toBe(403);
+    expect((await api.inject({ method: 'GET', url: `/api/vault/acciones/${ID}`, remoteAddress: '192.168.1.20' })).statusCode).toBe(403);
     const abierta = app(vault, true);
     expect((await abierta.inject({ method: 'POST', url: `/api/vault/acciones/${ID}/decision`, payload: { decision: 'aprobar' }, remoteAddress: '192.168.1.20' })).statusCode).toBe(200);
     await abierta.close();

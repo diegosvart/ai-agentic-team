@@ -16,6 +16,8 @@ export interface DeriveOptions {
   timeZone: string;
   /** null = "Sin noticias" apagado. */
   sinNoticiasHoras: number | null;
+  /** Id del dueño de la bandeja (VAULT_OWNER). */
+  owner: string;
 }
 
 /** AAAA-MM-DD de un instante en la zona horaria dada. */
@@ -106,10 +108,17 @@ export function deriveView(file: ActionFile, decision: MdDecision | null, opts: 
   const hoy = localDate(opts.now, opts.timeZone);
   const vencida = a.vence !== null && a.estado !== 'completada' && a.vence < hoy;
   const espera = a.estado === 'pendiente_decision' || a.estado === 'te_toca';
-  const decisionObsoleta = espera && decision !== null && decision.revAccion < a.rev;
-  const decidida = espera && decision !== null && decision.revAccion === a.rev;
-  if (decision && decision.revAccion > a.rev) {
+  const idOk = decision !== null && decision.id === a.id;
+  const decisionObsoleta = espera && idOk && decision.revAccion < a.rev;
+  const decidida = espera && idOk && decision.revAccion === a.rev;
+  if (decision && !idOk) {
+    base.avisos.push(`La decisión dice id ${decision.id}, no ${a.id}: no se toma en cuenta.`);
+  }
+  if (decision && idOk && decision.revAccion > a.rev) {
     base.avisos.push('La decisión dice una rev mayor que la de la acción: revisa el archivo.');
+  }
+  if (a.estado === 'te_toca' && a.responsable !== opts.owner) {
+    base.avisos.push(`Te toca, pero responsable dice «${a.responsable}» y el dueño configurado es «${opts.owner}».`);
   }
   if (decisionObsoleta) {
     base.avisos.push(`Decidiste sobre la rev ${decision.revAccion}; la acción va en la rev ${a.rev}. Vuelve a decidir.`);
@@ -135,7 +144,7 @@ export function deriveView(file: ActionFile, decision: MdDecision | null, opts: 
     vencida,
     sinNoticias,
     puedeDecidir: a.estado === 'pendiente_decision' && !decidida,
-    puedeMarcarHecha: a.estado === 'te_toca' && a.responsable === 'diego' && !decidida,
+    puedeMarcarHecha: a.estado === 'te_toca' && a.responsable === opts.owner && !decidida,
   };
 }
 
@@ -192,9 +201,12 @@ export function deriveVista(
   const byVence = (x: MdActionView, y: MdActionView) =>
     (x.accion?.vence ?? '9999-12-31').localeCompare(y.accion?.vence ?? '9999-12-31') ||
     (x.accion?.prioridad ?? 3) - (y.accion?.prioridad ?? 3);
-  const teToca = valid.filter((v) => v.accion.responsable === 'diego' && v.accion.estado === 'te_toca').sort(byVence);
+  // Lo ya decidido o marcado hecho sale de Mi vista aunque el agente aun no reescriba su archivo.
+  const teToca = valid
+    .filter((v) => v.accion.responsable === opts.owner && v.accion.estado === 'te_toca' && !v.decidida)
+    .sort(byVence);
 
-  // Tiempos de la semana: dos medidas lado a lado hasta que Diego elija una (pregunta abierta).
+  // Tiempos de la semana: dos medidas lado a lado hasta que el dueño elija una (pregunta abierta).
   const { desde, hasta } = weekOf(hoy);
   const desdeMs = startOfLocalDay(desde, opts.timeZone);
   const hastaMs = startOfLocalDay(addDays(hasta, 1), opts.timeZone);
@@ -214,7 +226,7 @@ export function deriveVista(
     return { proyecto, repartoPct: reparto[proyecto] ?? 0, anotadoMin, sesionesMin };
   });
 
-  // Cumplimiento: las dos lecturas posibles, hasta que Diego elija.
+  // Cumplimiento: las dos lecturas posibles, hasta que el dueño elija.
   const cumplimiento = proyectos.map((proyecto) => {
     const aTiempo = conteo();
     for (const v of valid) {
@@ -254,7 +266,7 @@ export function deriveVista(
     });
 
   const pendientesDecision = valid
-    .filter((v) => v.accion.estado === 'pendiente_decision')
+    .filter((v) => v.accion.estado === 'pendiente_decision' && !v.decidida)
     .sort((x, y) => Date.parse(x.accion.actualizado) - Date.parse(y.accion.actualizado));
 
   return {

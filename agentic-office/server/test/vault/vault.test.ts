@@ -1,4 +1,4 @@
-import { readFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -14,8 +14,9 @@ describe('vault', () => {
   let ev: ReturnType<typeof fakeBus>;
   let now = NOW;
 
-  const make = (o: { sinNoticiasHoras?: number | null; dbPath?: string } = {}) =>
+  const make = (o: { sinNoticiasHoras?: number | null; dbPath?: string; owner?: string } = {}) =>
     createVault({
+      owner: o.owner,
       dir: tv.dir,
       bus: ev.bus,
       tenantId: 't1',
@@ -107,7 +108,7 @@ describe('vault', () => {
     const v = await vault.decide(ID, 'aprobar', '  Sigue así.  ');
     expect(v).toMatchObject({ hud: 'decidida', decidida: true, puedeDecidir: false });
     const { data } = parseDoc(readFileSync(join(tv.dir, 'decisiones', `${ID}.md`), 'utf8'));
-    expect(data).toMatchObject({ id: ID, decision: 'aprobar', nota: 'Sigue así.', decidido_por: 'diego', rev_accion: 3 });
+    expect(data).toMatchObject({ id: ID, decision: 'aprobar', nota: 'Sigue así.', decidido_por: 'dueno', rev_accion: 3 });
     // Una segunda decisión sobre la misma rev se rechaza.
     await expect(vault.decide(ID, 'rechazar')).rejects.toMatchObject({ code: 'conflict' });
   });
@@ -144,8 +145,8 @@ describe('vault', () => {
     expect(view()).toMatchObject({ hud: 'rechazada', tono: 'error', decidida: false });
   });
 
-  it('te_toca: Diego la marca hecha y se escribe la decisión "hecha"', async () => {
-    tv.write(`acciones/${ID}.md`, actionMd({ estado: 'te_toca', tipo: 'manual', responsable: 'diego', opciones: [] }));
+  it('te_toca: el dueño la marca hecha y se escribe la decisión "hecha"', async () => {
+    tv.write(`acciones/${ID}.md`, actionMd({ estado: 'te_toca', tipo: 'manual', responsable: 'dueno', opciones: [] }));
     await vault.start();
     expect(view()).toMatchObject({ hud: 'te_toca', puedeMarcarHecha: true });
     expect(vault.snapshot().vista.teToca.map((v) => v.id)).toEqual([ID]);
@@ -153,9 +154,63 @@ describe('vault', () => {
     expect(v.decision?.decision).toBe('hecha');
     expect(v.puedeMarcarHecha).toBe(false);
     expect(readFileSync(join(tv.dir, 'decisiones', `${ID}.md`), 'utf8')).toContain('decision: hecha');
+    // Sale de Mi vista aunque el agente todavia no reescriba su archivo.
+    expect(vault.snapshot().vista.teToca).toEqual([]);
   });
 
-  it('te_toca exige responsable diego', async () => {
+  it('lo ya decidido sale de «Pendiente de decisión»', async () => {
+    tv.write(`acciones/${ID}.md`, actionMd());
+    await vault.start();
+    expect(vault.snapshot().vista.pendientesDecision.map((v) => v.id)).toEqual([ID]);
+    await vault.decide(ID, 'aprobar');
+    expect(vault.snapshot().vista.pendientesDecision).toEqual([]);
+  });
+
+  it('el dueño se configura: firma la decisión y es quien marca hecho', async () => {
+    vault.stop();
+    vault = make({ owner: 'ana' });
+    tv.write(`acciones/${ID}.md`, actionMd({ estado: 'te_toca', tipo: 'manual', responsable: 'ana', opciones: [] }));
+    tv.write('acciones/A-20261212-ventas-02.md', actionMd({ id: 'A-20261212-ventas-02', estado: 'te_toca', tipo: 'manual', responsable: 'dueno', opciones: [] }));
+    await vault.start();
+    expect(vault.snapshot().dueno).toBe('ana');
+    expect(view().puedeMarcarHecha).toBe(true);
+    const otra = vault.getView('A-20261212-ventas-02')!;
+    expect(otra.puedeMarcarHecha).toBe(false);
+    expect(otra.avisos.join(' ')).toMatch(/dueño configurado/);
+    await expect(vault.marcarHecha('A-20261212-ventas-02')).rejects.toMatchObject({ code: 'conflict' });
+    await vault.marcarHecha(ID);
+    expect(parseDoc(readFileSync(join(tv.dir, 'decisiones', `${ID}.md`), 'utf8')).data.decidido_por).toBe('ana');
+  });
+
+  it('una decisión con otro id o con una rev mayor no cuenta', async () => {
+    tv.write(`acciones/${ID}.md`, actionMd({ rev: 2 }));
+    tv.write(`decisiones/${ID}.md`, `---\nid: A-20261212-ventas-07\ndecision: aprobar\nnota: null\ndecidido_por: dueno\ndecidido_en: 2026-12-12T12:05:00-03:00\nrev_accion: 2\n---\n`);
+    await vault.start();
+    expect(view()).toMatchObject({ decidida: false, puedeDecidir: true });
+    expect(view().avisos.join(' ')).toMatch(/no coincide con el archivo/);
+    tv.write(`decisiones/${ID}.md`, `---\nid: ${ID}\ndecision: aprobar\nnota: null\ndecidido_por: dueno\ndecidido_en: 2026-12-12T12:05:00-03:00\nrev_accion: 5\n---\n`);
+    await vault.rescan();
+    expect(view()).toMatchObject({ decidida: false, puedeDecidir: true });
+  });
+
+  it('la foto no lleva rutas absolutas del disco', async () => {
+    tv.write(`acciones/${ID}.md`, actionMd());
+    tv.write('acciones/A-20261212-ventas-02.md', '---\nid: A-20261212-ventas-02\n\tmal: 1\n---\n');
+    await vault.start();
+    expect(JSON.stringify(vault.snapshot())).not.toContain(tv.dir);
+  });
+
+  it('al apagar, lo que quedaba en la cola sale sin tocar la base cerrada', async () => {
+    tv.write(`acciones/${ID}.md`, actionMd());
+    await vault.start();
+    const enCola = vault.decide(ID, 'aprobar');
+    vault.stop();
+    await expect(enCola).rejects.toMatchObject({ code: 'disabled' });
+    await expect(vault.rescan()).rejects.toMatchObject({ code: 'disabled' });
+    expect(existsSync(join(tv.dir, 'decisiones', `${ID}.md`))).toBe(false);
+  });
+
+  it('te_toca exige un responsable que no sea el agente', async () => {
     tv.write(`acciones/${ID}.md`, actionMd({ estado: 'te_toca', opciones: [] }));
     await vault.start();
     expect(view().hud).toBe('error_archivo');

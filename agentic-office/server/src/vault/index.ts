@@ -5,7 +5,7 @@
  * estado que muestra el HUD y publica los cambios en el EventBus (mismo SSE /api/events).
  * Los archivos son la fuente de verdad; el indice en memoria y la tabla md_actions se reconstruyen
  * al arrancar. El unico archivo que escribe este modulo es vault/decisiones/<id>.md, y solo cuando
- * la API recibe la decision de Diego.
+ * la API recibe la decision del dueño.
  */
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, renameSync, statSync, unlinkSync, watch, writeFileSync, type FSWatcher } from 'node:fs';
@@ -41,7 +41,12 @@ export interface VaultOptions {
   tenantId: string;
   timeZone: string;
   sinNoticiasHoras: number | null;
-  /** SQLite donde vive la tabla indice md_actions. ':memory:' en pruebas. */
+  /** Id del dueño de la bandeja (VAULT_OWNER): firma las decisiones y es el responsable de "Te toca". */
+  owner?: string;
+  /**
+   * SQLite de la tabla indice md_actions. Por defecto en memoria: se rehace al arrancar y asi no
+   * compite con la base del Store por el mismo archivo (SQLITE_BUSY).
+   */
   dbPath?: string;
   /** Espera para agrupar eventos del watcher (spec: 300 ms). */
   debounceMs?: number;
@@ -99,6 +104,9 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function errorText(e: unknown): string {
   if (e instanceof FrontmatterError || e instanceof VaultFormatError) return e.message;
+  // Los errores del sistema de archivos traen la ruta absoluta: el HUD muestra solo el codigo.
+  const code = (e as { code?: unknown } | null)?.code;
+  if (typeof code === 'string') return `No se pudo leer el archivo (${code}).`;
   if (e instanceof Error) return e.message;
   return String(e);
 }
@@ -116,7 +124,8 @@ export function createVault(opts: VaultOptions): Vault {
   const sweepMs = opts.sweepMs ?? 30_000;
   const retryMs = opts.retryMs ?? 300;
   const now = opts.now ?? (() => new Date());
-  const deriveOpts = (): DeriveOptions => ({ now: now(), timeZone: opts.timeZone, sinNoticiasHoras: opts.sinNoticiasHoras });
+  const owner = opts.owner ?? 'dueno';
+  const deriveOpts = (): DeriveOptions => ({ now: now(), timeZone: opts.timeZone, sinNoticiasHoras: opts.sinNoticiasHoras, owner });
 
   const actions = new Map<string, ActionFile>();
   const decisions = new Map<string, { decision: MdDecision | null; error: string | null; ruta: string }>();
@@ -153,10 +162,19 @@ export function createVault(opts: VaultOptions): Vault {
        rev = excluded.rev, ruta = excluded.ruta, mtime = excluded.mtime`,
   );
   const deleteIndex = db.prepare('DELETE FROM md_actions WHERE id = ?');
+  /** El indice es auxiliar: si falla (base ocupada o cerrada), la bandeja sigue con lo que hay en memoria. */
+  const indexRun = (fn: () => unknown) => {
+    try {
+      fn();
+    } catch {
+      // Se rehace en el proximo arranque.
+    }
+  };
 
   /** Serializa lecturas y escrituras para que no se crucen. */
   function serial<T>(fn: () => Promise<T>): Promise<T> {
-    const run = queue.then(fn, fn);
+    const guarded = () => (stopped ? Promise.reject(new VaultError('disabled', 'La bandeja se está apagando.')) : fn());
+    const run = queue.then(guarded, guarded);
     queue = run.then(
       () => undefined,
       () => undefined,
@@ -167,14 +185,17 @@ export function createVault(opts: VaultOptions): Vault {
   const viewOf = (id: string): MdActionView | null => {
     const file = actions.get(id);
     if (!file) return null;
-    return deriveView(file, decisions.get(id)?.decision ?? null, deriveOpts());
+    const d = decisions.get(id);
+    const view = deriveView(file, d?.decision ?? null, deriveOpts());
+    if (d?.error) view.avisos.push(`El archivo de decisión no vale: ${d.error}`);
+    return view;
   };
 
   function publishAction(id: string) {
     const view = viewOf(id);
     if (!view) {
       if (published.delete(id)) {
-        deleteIndex.run(id);
+        indexRun(() => deleteIndex.run(id));
         bus.publish(tenantId, { type: 'md_action.removed', id });
       }
       return;
@@ -182,7 +203,7 @@ export function createVault(opts: VaultOptions): Vault {
     const key = JSON.stringify(view);
     if (published.get(id) === key) return;
     published.set(id, key);
-    upsertIndex.run(view.id, view.accion?.agente ?? null, view.accion?.estado ?? null, view.hud, view.accion?.rev ?? null, view.ruta, view.mtime);
+    indexRun(() => upsertIndex.run(view.id, view.accion?.agente ?? null, view.accion?.estado ?? null, view.hud, view.accion?.rev ?? null, view.ruta, view.mtime));
     bus.publish(tenantId, { type: 'md_action.updated', view });
   }
 
@@ -330,8 +351,10 @@ export function createVault(opts: VaultOptions): Vault {
 
   /** Barrido: relee lo nuevo, lo cambiado y lo borrado, y recalcula estados que dependen del reloj. */
   async function sweep(): Promise<void> {
-    if (!existsSync(dir)) return;
+    if (stopped || !existsSync(dir)) return;
     if (!isEnabled) await enable();
+    // Si el watcher murio por un error, se vuelve a intentar en cada barrido.
+    startWatcher();
     const files = listFiles();
     const changed: string[] = [];
     for (const [ruta, sig] of files) if (seen.get(ruta) !== sig) changed.push(ruta);
@@ -372,7 +395,7 @@ export function createVault(opts: VaultOptions): Vault {
 
   async function enable() {
     isEnabled = true;
-    db.exec('DELETE FROM md_actions');
+    indexRun(() => db.exec('DELETE FROM md_actions'));
     published.clear();
     startWatcher();
   }
@@ -386,7 +409,7 @@ export function createVault(opts: VaultOptions): Vault {
     const sess = [...sessions.values()].sort((a, b) => b.mtime.localeCompare(a.mtime));
     return {
       habilitado: isEnabled,
-      vaultDir: dir,
+      dueno: owner,
       generadoEn: o.now.toISOString(),
       sinNoticiasHoras: opts.sinNoticiasHoras,
       acciones: views,
@@ -445,10 +468,10 @@ export function createVault(opts: VaultOptions): Vault {
         id,
         decision,
         nota,
-        decidido_por: 'diego',
+        decidido_por: owner,
         decidido_en: now().toISOString(),
         rev_accion: revAccion,
-      }) + '\nEscrito por el servidor de Agentic Office tras la decisión de Diego en el HUD. Los agentes no editan este archivo.\n';
+      }) + '\nEscrito por el servidor de Agentic Office tras la decisión del dueño en el HUD. Los agentes no editan este archivo.\n';
     await writeAtomic(`decisiones/${id}.md`, content);
     await refresh([`decisiones/${id}.md`]);
   }
@@ -478,11 +501,14 @@ export function createVault(opts: VaultOptions): Vault {
       debounceTimer = null;
       watcher?.close();
       watcher = null;
-      try {
-        db.close();
-      } catch {
-        // Ya cerrada.
-      }
+      // Cierra la base cuando termine lo que ya estaba en la cola; lo nuevo se rechaza.
+      void queue.finally(() => {
+        try {
+          db.close();
+        } catch {
+          // Ya cerrada.
+        }
+      });
     },
 
     rescan: () => serial(sweep),
@@ -508,7 +534,7 @@ export function createVault(opts: VaultOptions): Vault {
     marcarHecha(id, nota) {
       return serial(async () => {
         const accion = await freshAction(id);
-        if (accion.estado !== 'te_toca' || accion.responsable !== 'diego') {
+        if (accion.estado !== 'te_toca' || accion.responsable !== owner) {
           throw new VaultError('conflict', 'Solo se marcan como hechas las acciones manuales tuyas (Te toca).');
         }
         await writeDecision(id, 'hecha', cleanNote(nota), accion.rev);

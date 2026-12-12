@@ -44,12 +44,13 @@ variables ya definidas en el entorno tienen prioridad.
 | `VAULT_DIR` | `<repo>/vault` | Carpeta de la bandeja .md. Si no existe, la bandeja queda apagada y el HUD lo dice. |
 | `VAULT_TZ` | `America/Santiago` | Zona horaria para "hoy", vencimientos y la semana de tiempos. |
 | `VAULT_SIN_NOTICIAS_HORAS` | (vacia) | Horas sin cambios para marcar una accion en curso como "Sin noticias". Vacia la apaga. |
-| `VAULT_ALLOW_REMOTE` | (vacia) | `1` acepta decisiones desde otros equipos de la red. Por defecto solo desde este PC (`127.0.0.1`). |
+| `VAULT_OWNER` | `dueno` | Id del dueño de la bandeja, en minusculas: el `responsable` de las acciones que le tocan y la firma de sus decisiones. |
+| `VAULT_ALLOW_REMOTE` | (vacia) | `1` abre la bandeja a otros equipos de la red (leer, decidir y sus eventos SSE). Por defecto solo desde este PC (`127.0.0.1`). |
 
 ## Bandeja .md (fase M del puente)
 
 Los agentes de Claude Code dejan sus acciones como archivos .md en `vault/` (en la raiz del repo) y
-el HUD las muestra en las pestañas **Mi vista** y **Bandeja**, sin API key. Diego decide en el HUD y
+el HUD las muestra en las pestañas **Mi vista** y **Bandeja**, sin API key. El dueño decide en el HUD y
 el servidor escribe la decision en `vault/decisiones/`; el agente la espera con
 `node vault/tools/esperar-decision.mjs <id> --max 9m`. El protocolo completo para agentes esta en
 [`vault/PROTOCOLO.md`](../vault/PROTOCOLO.md) y el `CLAUDE.md` de la raiz lo enlaza.
@@ -57,8 +58,12 @@ el servidor escribe la decision en `vault/decisiones/`; el agente la espera con
 - El servidor vigila la carpeta (`fs.watch` con 300 ms de espera y un barrido cada 30 s) y avisa
   al HUD por el mismo SSE (`md_action.updated`, `md_action.removed`, `vault.changed`).
 - Rutas: `GET /api/vault`, `GET /api/vault/acciones/:id`, `POST /api/vault/acciones/:id/decision`,
-  `POST /api/vault/acciones/:id/hecha`. Las POST piden mismo origen y, salvo `VAULT_ALLOW_REMOTE=1`,
-  una conexion desde este PC.
+  `POST /api/vault/acciones/:id/hecha`. Salvo `VAULT_ALLOW_REMOTE=1`, todas piden una conexion desde
+  este PC y los eventos de la bandeja no salen por SSE hacia otros equipos; las POST piden ademas
+  mismo origen. Las respuestas no incluyen rutas absolutas del disco.
+- El indice `md_actions` vive en una SQLite en memoria que se rehace al arrancar.
+- `node vault/tools/esperar-decision.mjs` busca el vault con la misma regla que el servidor
+  (`--vault`, `VAULT_DIR` del entorno o de `agentic-office/.env`, y si no `<repo>/vault`).
 - El repo es publico: `acciones/`, `decisiones/`, `sesiones/`, `perfil/` y `agentes/` quedan fuera
   de git. Copia `vault/plantillas/objetivos.md` a `vault/perfil/objetivos.md` y pon tus proyectos.
 - `.claude/settings.json` niega a Claude Code `Write` y `Edit` sobre `vault/decisiones/**`. La regla

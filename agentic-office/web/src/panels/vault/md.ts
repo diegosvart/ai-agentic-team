@@ -11,7 +11,7 @@ export const TONO_CLASS: Record<MdTono, Tone | 'accent'> = {
   error: 'bad',
 };
 
-/** Los proyectos son los ids que Diego define en su perfil; se muestran tal cual. */
+/** Los proyectos son los ids que el dueño define en su perfil; se muestran tal cual. */
 export function proyectoLabel(id: string): string {
   return id;
 }

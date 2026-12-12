@@ -38,7 +38,7 @@ async function main() {
     tenantId,
     timeZone: config.vaultTz ?? 'America/Santiago',
     sinNoticiasHoras: config.sinNoticiasHoras ?? null,
-    dbPath: config.dbPath,
+    owner: config.vaultOwner ?? 'dueno',
   });
   await vault.start();
 
