@@ -1,10 +1,39 @@
 # Agentic TI OS – QA tool
 # Test runner + reporting (Phase 2)
 
+import re
 import subprocess
 import os
 from pathlib import Path
 from typing import Any
+
+_ANSI_RE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
+
+# Final pytest summary line, e.g. "1 failed, 3 passed, 1 warning in 0.12s",
+# optionally wrapped in "=" marks and optionally followed by a parenthesized
+# duration, e.g. "(0:01:15)". Each concept is one word, except "subtests <word>"
+# (e.g. "3 subtests passed"). Nothing else may follow.
+_SUMMARY_RE = re.compile(
+    r"(\d+ (?:subtests [a-z]+|[a-z]+)(?:, \d+ (?:subtests [a-z]+|[a-z]+))*) in \d+(?:\.\d+)?s(?: \([^)]*\))?"
+)
+
+
+def _parse_summary(out: str) -> tuple[int, int]:
+    """Return (passed, failed) from the last pytest summary line in out."""
+    for line in reversed(out.splitlines()):
+        clean = _ANSI_RE.sub("", line)
+        m = _SUMMARY_RE.fullmatch(clean.strip().strip("=").strip())
+        if not m:
+            continue
+        passed = failed = 0
+        for item in m.group(1).split(", "):
+            count, word = item.split(" ", 1)
+            if word == "passed":
+                passed = int(count)
+            elif word == "failed":
+                failed = int(count)
+        return passed, failed
+    return 0, 0
 
 
 def qa_tool(action: str, **kwargs: Any) -> dict[str, Any]:
@@ -41,26 +70,7 @@ def _run_tests(path: str | Path | None = None, **kwargs: Any) -> dict[str, Any]:
             timeout=int(os.environ.get("QA_TEST_TIMEOUT", "120")),
         )
         out = (result.stdout or "") + (result.stderr or "")
-        passed = failed = 0
-        for line in out.splitlines():
-            if " passed" in line:
-                parts = line.split()
-                for i, p in enumerate(parts):
-                    if p == "passed" and i > 0:
-                        try:
-                            passed = int(parts[i - 1])
-                        except ValueError:
-                            pass
-                        break
-            if " failed" in line:
-                parts = line.split()
-                for i, p in enumerate(parts):
-                    if p == "failed" and i > 0:
-                        try:
-                            failed = int(parts[i - 1])
-                        except ValueError:
-                            pass
-                        break
+        passed, failed = _parse_summary(out)
         ok = result.returncode == 0 and failed == 0
         return {
             "ok": ok,
